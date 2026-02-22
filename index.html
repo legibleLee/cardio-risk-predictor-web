@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>心脏病概率预测</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Arial;max-width:720px;margin:40px auto;padding:0 16px;line-height:1.5}
+    .card{border:1px solid #ddd;border-radius:14px;padding:18px;margin:14px 0}
+    label{display:block;margin:10px 0 6px}
+    input,select{width:100%;padding:10px;border:1px solid #ccc;border-radius:10px;font-size:14px}
+    button{padding:12px 14px;border:0;border-radius:12px;font-size:15px;cursor:pointer}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .muted{color:#666;font-size:13px}
+    .result{font-size:20px;font-weight:700;margin-top:10px}
+    .bar{height:12px;background:#eee;border-radius:999px;overflow:hidden;margin-top:10px}
+    .bar>div{height:100%;width:0%;}
+  </style>
+</head>
+<body>
+  <h1>心脏病概率预测</h1>
+  <p class="muted">仅供学习参考，不构成医疗诊断或建议。</p>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label>性别</label>
+        <select id="gender">
+          <option value="1">男 (1)</option>
+          <option value="2">女 (2)</option>
+        </select>
+      </div>
+      <div>
+        <label>年龄（岁）</label>
+        <input id="age" type="number" min="1" max="120" value="50">
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>身高（cm）</label>
+        <input id="height" type="number" min="120" max="220" value="170">
+      </div>
+      <div>
+        <label>体重（kg）</label>
+        <input id="weight" type="number" min="30" max="200" value="75">
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>收缩压 ap_hi</label>
+        <input id="ap_hi" type="number" min="70" max="260" value="130">
+      </div>
+      <div>
+        <label>舒张压 ap_lo</label>
+        <input id="ap_lo" type="number" min="40" max="200" value="85">
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>胆固醇 cholesterol（1/2/3）</label>
+        <select id="cholesterol">
+          <option value="1">1 正常</option>
+          <option value="2">2 偏高</option>
+          <option value="3">3 很高</option>
+        </select>
+      </div>
+      <div>
+        <label>血糖 gluc（1/2/3）</label>
+        <select id="gluc">
+          <option value="1">1 正常</option>
+          <option value="2">2 偏高</option>
+          <option value="3">3 很高</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>吸烟 smoke（0/1）</label>
+        <select id="smoke">
+          <option value="0">0 不吸烟</option>
+          <option value="1">1 吸烟</option>
+        </select>
+      </div>
+      <div>
+        <label>喝酒 alco（0/1）</label>
+        <select id="alco">
+          <option value="0">0 不喝酒</option>
+          <option value="1">1 喝酒</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>运动 active（0/1）</label>
+        <select id="active">
+          <option value="1">1 有运动</option>
+          <option value="0">0 不运动</option>
+        </select>
+      </div>
+      <div style="display:flex;align-items:end;gap:10px">
+        <button id="btn" onclick="predict()">预测</button>
+        <span id="status" class="muted"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="muted">预测结果</div>
+    <div id="result" class="result">—</div>
+    <div class="bar"><div id="bar"></div></div>
+  </div>
+
+  <script>
+    const API = "http://127.0.0.1:8000/predict";
+
+    function getInt(id){ return parseInt(document.getElementById(id).value, 10); }
+    function getFloat(id){ return parseFloat(document.getElementById(id).value); }
+
+    async function predict(){
+      const payload = {
+        gender: getInt("gender"),
+        age: getInt("age"),
+        height: getFloat("height"),
+        weight: getFloat("weight"),
+        ap_hi: getInt("ap_hi"),
+        ap_lo: getInt("ap_lo"),
+        cholesterol: getInt("cholesterol"),
+        gluc: getInt("gluc"),
+        smoke: getInt("smoke"),
+        alco: getInt("alco"),
+        active: getInt("active")
+      };
+
+      const status = document.getElementById("status");
+      const btn = document.getElementById("btn");
+      status.textContent = "预测中...";
+      btn.disabled = true;
+
+      try{
+        const res = await fetch(API, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(payload)
+        });
+
+        if(!res.ok){
+          const t = await res.text();
+          throw new Error("API错误: " + t);
+        }
+
+        const data = await res.json();
+        const p = data.probability;
+        const pct = (p * 100);
+
+        document.getElementById("result").textContent =
+          "心脏病概率： " + pct.toFixed(2) + "%";
+
+        document.getElementById("bar").style.width = pct.toFixed(2) + "%";
+      }catch(err){
+        document.getElementById("result").textContent =
+          "出错了：请确认后端已启动（uvicorn 在跑）";
+        console.error(err);
+      }finally{
+        status.textContent = "";
+        btn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
